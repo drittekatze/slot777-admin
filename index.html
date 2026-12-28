@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Админка Три топора 777</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #17181c; color: #f1f1f1;
+    }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    h2 { font-size: 17px; margin: 0 0 12px; color: #ffcc00; }
+    .card { background: #23252b; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2f323a; font-size: 15px; }
+    .row:last-child { border-bottom: none; }
+    .val { color: #ffcc00; font-weight: 700; }
+    input { width: 100%; padding: 12px; margin: 6px 0; border-radius: 10px; border: 1px solid #3a3d46; background: #17181c; color: #fff; font-size: 15px; }
+    button { width: 100%; padding: 13px; margin-top: 8px; border-radius: 10px; border: none; background: #ffcc00; color: #111; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .err { color: #f87171; } .ok { color: #4ade80; } .muted { color: #888; }
+    .promo { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #2f323a; font-size: 14px; }
+    .promo:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <h1>🪓 Админка</h1>
+
+  <div class="card">
+    <h2>📊 Статистика</h2>
+    <div id="stats">Загрузка...</div>
+  </div>
+
+  <div class="card">
+    <h2>🎟️ Промокоды</h2>
+    <div id="promos">Загрузка...</div>
+  </div>
+
+  <div class="card">
+    <h2>➕ Создать промокод</h2>
+    <input id="code" placeholder="Код (PROMO20)" autocapitalize="characters">
+    <input id="amount" type="number" placeholder="Сколько звёзд" inputmode="numeric">
+    <input id="maxUses" type="number" placeholder="Лимит использований" inputmode="numeric">
+    <button onclick="createPromo()">Создать</button>
+    <div id="createResult" style="margin-top:10px"></div>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const canCall = tg.initData && tg.initData.length > 0 && tg.Serverless && typeof tg.Serverless.call === 'function';
+
+    if (!canCall) {
+      document.getElementById('stats').innerHTML =
+        '<div class="err">Откройте админку из Telegram (initData недоступен).</div>';
+      document.getElementById('promos').innerHTML = '';
+    }
+
+    function call(name, input, cb) {
+      if (!canCall) {
+        cb({ message: 'SDK недоступен' }, null);
+        return;
+      }
+      try {
+        tg.Serverless.call(name, input || {}, (err, data) => {
+          cb(err, data);
+        });
+      } catch (e) {
+        cb({ message: e.message }, null);
+      }
+    }
+
+    function loadStats() {
+      call('adminStats', {}, (err, data) => {
+        const el = document.getElementById('stats');
+        if (err) { el.innerHTML = `<div class="err">❌ ${err.message || 'Ошибка'}</div>`; return; }
+        el.innerHTML = `
+          <div class="row"><span>👥 Пользователей</span><span class="val">${data.users}</span></div>
+          <div class="row"><span>⭐ Всего звёзд</span><span class="val">${data.stars}</span></div>
+        `;
+      });
+    }
+
+    function loadPromos() {
+      call('adminPromos', {}, (err, data) => {
+        const el = document.getElementById('promos');
+        if (err) { el.innerHTML = `<div class="err">❌ ${err.message || 'Ошибка'}</div>`; return; }
+        if (!data.promos || !data.promos.length) { el.innerHTML = '<div class="muted">Промокодов пока нет</div>'; return; }
+        el.innerHTML = data.promos.map(p => `
+          <div class="promo"><span style="color:#ffcc00;font-weight:700">${p.code}</span><span>+${p.amount}⭐ (${p.uses}/${p.maxUses})</span></div>
+        `).join('');
+      });
+    }
+
+    function createPromo() {
+      const code = document.getElementById('code').value.trim().toUpperCase();
+      const amount = parseInt(document.getElementById('amount').value);
+      const maxUses = parseInt(document.getElementById('maxUses').value);
+      const out = document.getElementById('createResult');
+      if (!code || !amount || !maxUses) { out.innerHTML = '<span class="err">Заполните поля</span>'; return; }
+      out.innerHTML = 'Отправка...';
+      call('adminCreatePromo', { code, amount, maxUses }, (err, data) => {
+        if (err) { out.innerHTML = `<span class="err">❌ ${err.message || 'Ошибка'}</span>`; return; }
+        out.innerHTML = '<span class="ok">✅ Создан!</span>';
+        document.getElementById('code').value = '';
+        document.getElementById('amount').value = '';
+        document.getElementById('maxUses').value = '';
+        loadPromos();
+      });
+    }
+
+    if (canCall) { loadStats(); loadPromos(); }
+  </script>
+</body>
+</html>
